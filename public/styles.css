@@ -579,17 +579,17 @@ body.hud-hidden .hud-dock {
   border: 1px solid rgba(245, 158, 11, 0.38);
 }
 
-/* Centered QR Spotlight Modal for Back-Row Scanning */
+/* Offline Projector Split-Stage Modal (Giant QR + Live Countdown + Briefing) */
 .qr-zoom-modal {
   position: fixed;
   inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  background: rgba(6, 8, 14, 0.72);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  padding: clamp(16px, 2.6vw, 34px);
+  background: rgba(6, 8, 14, 0.56);
+  backdrop-filter: blur(11px);
+  -webkit-backdrop-filter: blur(11px);
   z-index: 45;
   cursor: pointer;
 }
@@ -600,23 +600,169 @@ body.hud-hidden .hud-dock {
 
 .qr-zoom-card {
   position: relative;
-  width: min(440px, 92vw);
-  padding: 28px 28px 22px;
-  border-radius: 26px;
-  background: rgba(14, 17, 25, 0.92);
-  border: 1px solid rgba(255, 214, 165, 0.26);
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  text-align: center;
+  width: min(1160px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: clamp(24px, 3vw, 40px);
+  border-radius: 30px;
+  background: rgba(12, 15, 22, 0.84);
+  border: 1px solid rgba(255, 214, 165, 0.24);
+  box-shadow: 0 32px 96px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   cursor: default;
 }
 
 .qr-zoom-close {
   position: absolute;
-  top: 16px;
-  right: 16px;
+  top: 18px;
+  right: 18px;
+  z-index: 2;
 }
 
-.qr-zoom-kicker {
+.qr-zoom-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
+  gap: clamp(24px, 3.4vw, 48px);
+  align-items: center;
+}
+
+.qr-zoom-left {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: left;
+  min-width: 0;
+}
+
+.qr-zoom-top-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.qr-zoom-pill {
+  padding: 5px 12px;
+  font-size: 12.5px;
+}
+
+.qr-zoom-step-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(92, 225, 230, 0.14);
+  border: 1px solid rgba(92, 225, 230, 0.32);
+  color: #a5f3fc;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.qr-zoom-step-pill.hidden {
+  display: none;
+}
+
+.qr-zoom-clock {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  letter-spacing: 0.04em;
+}
+
+.qr-zoom-broadcast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(255, 159, 67, 0.18);
+  border: 1px solid rgba(255, 174, 96, 0.48);
+  color: #fff2dc;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.qr-zoom-broadcast.hidden {
+  display: none;
+}
+
+.qr-zoom-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.qr-zoom-phase-title {
+  margin: 0;
+  font-size: clamp(26px, 2.8vw, 38px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.qr-zoom-phase-sub {
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.qr-zoom-countdown {
+  font-size: clamp(64px, 7.6vw, 118px);
+  font-weight: 700;
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+  color: var(--text-primary);
+  text-shadow: 0 8px 34px rgba(0, 0, 0, 0.55);
+}
+
+.qr-zoom-card.ending-soon .qr-zoom-countdown {
+  color: #ffd18c;
+  text-shadow: 0 0 38px rgba(255, 159, 67, 0.45);
+}
+
+.qr-zoom-card.time-up .qr-zoom-countdown {
+  color: #ff9f68;
+  text-shadow: 0 0 42px rgba(255, 118, 72, 0.55);
+}
+
+.qr-zoom-card.paused .qr-zoom-countdown {
+  opacity: 0.72;
+}
+
+.qr-zoom-progress {
+  margin: 2px 0 4px;
+  width: 100%;
+}
+
+.qr-zoom-telemetry {
+  display: inline-flex;
+  align-items: center;
+  gap: 18px;
+  padding: 9px 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 224, 188, 0.12);
+  width: fit-content;
+}
+
+.qr-zoom-tel-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.qr-zoom-agenda-box {
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid rgba(255, 214, 165, 0.2);
+}
+
+.qr-zoom-agenda-box.hidden {
+  display: none;
+}
+
+.qr-zoom-agenda-label {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
@@ -624,24 +770,61 @@ body.hud-hidden .hud-dock {
   margin-bottom: 6px;
 }
 
+.qr-zoom-agenda-text {
+  margin: 0;
+  font-size: clamp(16px, 1.45vw, 21px);
+  line-height: 1.62;
+  color: rgba(247, 249, 255, 0.94);
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+.qr-zoom-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.qr-zoom-right {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(20px, 2.2vw, 28px);
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 214, 165, 0.18);
+  text-align: center;
+}
+
+.qr-zoom-kicker {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #ffbe76;
+  margin-bottom: 4px;
+}
+
 .qr-zoom-title {
-  margin: 0 0 18px;
-  font-size: 24px;
+  margin: 0 0 16px;
+  font-size: clamp(20px, 1.9vw, 26px);
   font-weight: 700;
   color: var(--text-primary);
 }
 
 .qr-zoom-frame {
   display: inline-flex;
-  padding: 14px;
-  border-radius: 20px;
+  padding: 18px;
+  border-radius: 22px;
   background: #ffffff;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
 }
 
 .qr-zoom-img {
-  width: min(270px, 64vw);
-  height: min(270px, 64vw);
+  width: min(340px, 30vw, 44vh);
+  height: min(340px, 30vw, 44vh);
   display: block;
 }
 
@@ -649,29 +832,53 @@ body.hud-hidden .hud-dock {
   display: flex;
   align-items: center;
   justify-content: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .qr-zoom-room {
-  padding: 4px 11px;
+  padding: 5px 14px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  font-size: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 13.5px;
   color: var(--text-secondary);
 }
 
 .qr-zoom-room strong {
   color: var(--text-primary);
-  margin-left: 4px;
+  margin-left: 5px;
+  letter-spacing: 0.08em;
+}
+
+.qr-zoom-stats {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.st-pill-lg {
+  padding: 6px 14px;
+  font-size: 14px;
 }
 
 .qr-zoom-hint {
   margin: 14px 0 0;
   font-size: 12px;
   color: var(--text-muted);
+}
+
+@media (max-width: 860px) {
+  .qr-zoom-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .qr-zoom-img {
+    width: min(260px, 64vw);
+    height: min(260px, 64vw);
+  }
 }
 
 /* Bottom Frosted Control Dock */

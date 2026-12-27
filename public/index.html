@@ -114,21 +114,81 @@
         </div>
       </aside>
 
-      <!-- Centered QR Spotlight Modal for Back-Row Scanning -->
-      <div id="qrZoomModal" class="qr-zoom-modal hidden" role="dialog" aria-modal="true" aria-label="放大展示学员打卡二维码">
-        <div class="qr-zoom-card">
+      <!-- Offline Projector Split-Stage Modal (Giant QR + Live Countdown + Experiment Briefing) -->
+      <div id="qrZoomModal" class="qr-zoom-modal hidden" role="dialog" aria-modal="true" aria-label="线下投影实验双栏视图">
+        <div id="qrZoomCard" class="qr-zoom-card">
           <button id="closeQrZoomBtn" type="button" class="mini-icon-btn qr-zoom-close" aria-label="收回右下角">✕</button>
-          <div class="qr-zoom-kicker">微信 / 手机相机扫码 · 无需登录</div>
-          <h2 class="qr-zoom-title">扫码上报实验进度</h2>
-          <div class="qr-zoom-frame">
-            <img id="qrZoomImg" class="qr-zoom-img" src="" alt="放大后的学员打卡二维码" />
+
+          <div class="qr-zoom-grid">
+            <!-- Left: Experiment Context & Live Countdown -->
+            <div class="qr-zoom-left">
+              <div class="qr-zoom-top-row">
+                <span class="scene-pill qr-zoom-pill">
+                  <span class="pill-dot" aria-hidden="true"></span>
+                  <span id="qrZoomSceneBadge">动手实验 · 暮色工坊</span>
+                </span>
+                <span id="qrZoomStepBadge" class="qr-zoom-step-pill hidden"></span>
+                <span class="qr-zoom-clock mono-num" id="qrZoomLiveClock">--:--:--</span>
+              </div>
+
+              <div id="qrZoomBroadcast" class="qr-zoom-broadcast hidden">
+                <span class="broadcast-icon" aria-hidden="true">📣</span>
+                <span id="qrZoomBroadcastText"></span>
+              </div>
+
+              <div class="qr-zoom-heading">
+                <h2 id="qrZoomTitle" class="qr-zoom-phase-title">动手实验</h2>
+                <span id="qrZoomSubtitle" class="qr-zoom-phase-sub">HANDS-ON LAB</span>
+              </div>
+
+              <div id="qrZoomCountdown" class="qr-zoom-countdown mono-num" aria-live="off">30:00</div>
+
+              <div class="progress-track qr-zoom-progress" aria-hidden="true">
+                <div id="qrZoomProgressFill" class="progress-fill"></div>
+              </div>
+
+              <div class="qr-zoom-telemetry">
+                <div class="qr-zoom-tel-item">
+                  <span id="qrZoomResumeLabel" class="telemetry-label">预计结束</span>
+                  <span id="qrZoomResumeClock" class="telemetry-val mono-num">--:--</span>
+                </div>
+                <span class="telemetry-sep" aria-hidden="true"></span>
+                <div class="qr-zoom-tel-item">
+                  <span class="telemetry-label">当前状态</span>
+                  <span id="qrZoomTimerState" class="telemetry-val">进行中</span>
+                </div>
+              </div>
+
+              <div id="qrZoomAgendaBox" class="qr-zoom-agenda-box">
+                <div class="qr-zoom-agenda-label">实验背景与任务要点</div>
+                <p id="qrZoomAgenda" class="qr-zoom-agenda-text"></p>
+              </div>
+
+              <div class="qr-zoom-actions">
+                <button id="qrZoomToggleBtn" type="button" class="dock-btn accent-btn">暂停</button>
+                <button id="qrZoomAddFiveBtn" type="button" class="dock-btn">+5m</button>
+                <button id="qrZoomEditBtn" type="button" class="dock-btn">编辑说明</button>
+                <button id="qrZoomCollapseBtn" type="button" class="dock-btn">收回右下角</button>
+              </div>
+            </div>
+
+            <!-- Right: Giant Projector-Grade QR Code & Live Counters -->
+            <div class="qr-zoom-right">
+              <div class="qr-zoom-kicker">微信 / 手机相机扫码 · 无需登录</div>
+              <h3 class="qr-zoom-title">扫码上报实验进度</h3>
+              <div class="qr-zoom-frame">
+                <img id="qrZoomImg" class="qr-zoom-img" src="" alt="放大后的学员打卡二维码" />
+              </div>
+              <div class="qr-zoom-meta">
+                <span class="qr-zoom-room">房间号 <strong id="qrZoomRoomCode" class="mono-num">------</strong></span>
+              </div>
+              <div class="qr-zoom-stats">
+                <span class="st-pill st-pill-lg emerald">✅ <strong id="qrZoomDoneCount" class="mono-num">0</strong> 已完成</span>
+                <span class="st-pill st-pill-lg amber">🙋 <strong id="qrZoomHelpCount" class="mono-num">0</strong> 待协助</span>
+              </div>
+              <p class="qr-zoom-hint">点击背景空白处或按 Esc 收回右下角</p>
+            </div>
           </div>
-          <div class="qr-zoom-meta">
-            <span class="qr-zoom-room">房间号 <strong id="qrZoomRoomCode" class="mono-num">------</strong></span>
-            <span class="st-pill emerald">✅ <strong id="qrZoomDoneCount" class="mono-num">0</strong> 已完成</span>
-            <span class="st-pill amber">🙋 <strong id="qrZoomHelpCount" class="mono-num">0</strong> 待协助</span>
-          </div>
-          <p class="qr-zoom-hint">点击任意空白处或按 Esc 键收回右下角</p>
         </div>
       </div>
 

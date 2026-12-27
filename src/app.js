@@ -98,7 +98,26 @@ function bootStageProjection() {
   const checkinHelpCount = document.getElementById('checkinHelpCount');
 
   const qrZoomModal = document.getElementById('qrZoomModal');
+  const qrZoomCard = document.getElementById('qrZoomCard');
   const closeQrZoomBtn = document.getElementById('closeQrZoomBtn');
+  const qrZoomSceneBadge = document.getElementById('qrZoomSceneBadge');
+  const qrZoomStepBadge = document.getElementById('qrZoomStepBadge');
+  const qrZoomLiveClock = document.getElementById('qrZoomLiveClock');
+  const qrZoomBroadcast = document.getElementById('qrZoomBroadcast');
+  const qrZoomBroadcastText = document.getElementById('qrZoomBroadcastText');
+  const qrZoomTitle = document.getElementById('qrZoomTitle');
+  const qrZoomSubtitle = document.getElementById('qrZoomSubtitle');
+  const qrZoomCountdown = document.getElementById('qrZoomCountdown');
+  const qrZoomProgressFill = document.getElementById('qrZoomProgressFill');
+  const qrZoomResumeLabel = document.getElementById('qrZoomResumeLabel');
+  const qrZoomResumeClock = document.getElementById('qrZoomResumeClock');
+  const qrZoomTimerState = document.getElementById('qrZoomTimerState');
+  const qrZoomAgendaBox = document.getElementById('qrZoomAgendaBox');
+  const qrZoomAgenda = document.getElementById('qrZoomAgenda');
+  const qrZoomToggleBtn = document.getElementById('qrZoomToggleBtn');
+  const qrZoomAddFiveBtn = document.getElementById('qrZoomAddFiveBtn');
+  const qrZoomEditBtn = document.getElementById('qrZoomEditBtn');
+  const qrZoomCollapseBtn = document.getElementById('qrZoomCollapseBtn');
   const qrZoomImg = document.getElementById('qrZoomImg');
   const qrZoomRoomCode = document.getElementById('qrZoomRoomCode');
   const qrZoomDoneCount = document.getElementById('qrZoomDoneCount');
@@ -302,7 +321,7 @@ function bootStageProjection() {
       courseStepBar.classList.add('hidden');
     }
 
-    // Trainee Progress Corner Pill & Centered QR Spotlight Modal
+    // Trainee Progress Corner Pill & Offline Projector Split-Stage Modal
     if (state.liveRoom && state.liveRoom.checkinEnabled) {
       checkinCorner.classList.remove('hidden');
       const checkinUrl = buildModeUrl('checkin', state.liveRoom.roomCode);
@@ -319,6 +338,38 @@ function bootStageProjection() {
       if (qrZoomRoomCode) qrZoomRoomCode.textContent = state.liveRoom.roomCode;
       if (qrZoomDoneCount) qrZoomDoneCount.textContent = String(done);
       if (qrZoomHelpCount) qrZoomHelpCount.textContent = String(pendingHelp);
+      if (qrZoomSceneBadge) qrZoomSceneBadge.textContent = cfg.badge;
+      if (qrZoomTitle) qrZoomTitle.textContent = state.title || cfg.title;
+      if (qrZoomSubtitle) qrZoomSubtitle.textContent = cfg.subtitle;
+      if (qrZoomResumeLabel) qrZoomResumeLabel.textContent = cfg.resumeLabel;
+      if (qrZoomStepBadge) {
+        if (activeTpl && state.activeStepIndex >= 0 && state.activeStepIndex < activeTpl.steps.length) {
+          qrZoomStepBadge.classList.remove('hidden');
+          qrZoomStepBadge.textContent = `${activeTpl.name} · ${state.activeStepIndex + 1}/${activeTpl.steps.length}`;
+        } else {
+          qrZoomStepBadge.classList.add('hidden');
+        }
+      }
+      if (qrZoomBroadcast && qrZoomBroadcastText) {
+        if (state.broadcastText.trim()) {
+          qrZoomBroadcast.classList.remove('hidden');
+          qrZoomBroadcastText.textContent = state.broadcastText.trim();
+        } else {
+          qrZoomBroadcast.classList.add('hidden');
+        }
+      }
+      if (qrZoomAgendaBox && qrZoomAgenda) {
+        if (trimmedAgenda) {
+          qrZoomAgendaBox.classList.remove('hidden');
+          qrZoomAgenda.textContent = trimmedAgenda;
+        } else {
+          qrZoomAgendaBox.classList.add('hidden');
+        }
+      }
+      if (qrZoomToggleBtn) {
+        qrZoomToggleBtn.textContent = state.completed ? '重新开始' : state.running ? '暂停' : '继续';
+        qrZoomToggleBtn.classList.toggle('active', !state.running || state.completed);
+      }
       if (qrZoomModal) qrZoomModal.classList.toggle('hidden', !state.qrZoomOpen);
     } else {
       state.qrZoomOpen = false;
@@ -356,28 +407,44 @@ function bootStageProjection() {
   function updateClockAndTimerDom() {
     const now = new Date();
     const hms = formatClockHMS(now);
+    const cdText = formatCountdown(state.remainingSec);
     topClockText.textContent = hms;
     liveClockDisplay.textContent = hms;
+    if (qrZoomLiveClock) qrZoomLiveClock.textContent = hms;
 
-    countdownDisplay.textContent = formatCountdown(state.remainingSec);
+    countdownDisplay.textContent = cdText;
+    if (qrZoomCountdown) qrZoomCountdown.textContent = cdText;
 
     const ratio = state.totalSec > 0 ? Math.max(0, Math.min(1, state.remainingSec / state.totalSec)) : 0;
-    progressFill.style.width = `${(ratio * 100).toFixed(2)}%`;
+    const widthPct = `${(ratio * 100).toFixed(2)}%`;
+    progressFill.style.width = widthPct;
+    if (qrZoomProgressFill) qrZoomProgressFill.style.width = widthPct;
 
     const endingSoon = !state.completed && state.remainingSec <= 120 && state.remainingSec > 0;
     timepieceCard.classList.toggle('ending-soon', endingSoon);
     timepieceCard.classList.toggle('time-up', state.completed);
     timepieceCard.classList.toggle('paused', !state.running && !state.completed);
+    if (qrZoomCard) {
+      qrZoomCard.classList.toggle('ending-soon', endingSoon);
+      qrZoomCard.classList.toggle('time-up', state.completed);
+      qrZoomCard.classList.toggle('paused', !state.running && !state.completed);
+    }
 
     if (state.completed) {
       resumeClockDisplay.textContent = '已到点';
       timerStateDisplay.textContent = '请准备继续';
+      if (qrZoomResumeClock) qrZoomResumeClock.textContent = '已到点';
+      if (qrZoomTimerState) qrZoomTimerState.textContent = '请准备继续';
       document.title = `时间到 · ${state.title}`;
     } else {
       const endDate = new Date(now.getTime() + state.remainingSec * 1000);
-      resumeClockDisplay.textContent = formatClockHM(endDate);
-      timerStateDisplay.textContent = state.running ? (endingSoon ? '即将结束' : '进行中') : '已暂停';
-      document.title = `${formatCountdown(state.remainingSec)} · ${state.title}`;
+      const endHM = formatClockHM(endDate);
+      const statusText = state.running ? (endingSoon ? '即将结束' : '进行中') : '已暂停';
+      resumeClockDisplay.textContent = endHM;
+      timerStateDisplay.textContent = statusText;
+      if (qrZoomResumeClock) qrZoomResumeClock.textContent = endHM;
+      if (qrZoomTimerState) qrZoomTimerState.textContent = statusText;
+      document.title = `${cdText} · ${state.title}`;
     }
   }
 
@@ -1238,6 +1305,26 @@ function bootStageProjection() {
     e.stopPropagation();
     state.qrZoomOpen = false;
     syncUiFromState();
+  });
+
+  qrZoomCollapseBtn?.addEventListener('click', () => {
+    state.qrZoomOpen = false;
+    syncUiFromState();
+  });
+
+  qrZoomToggleBtn?.addEventListener('click', () => {
+    togglePlayPause();
+    wakeHud();
+  });
+
+  qrZoomAddFiveBtn?.addEventListener('click', () => {
+    extendTimer(300);
+    wakeHud();
+  });
+
+  qrZoomEditBtn?.addEventListener('click', () => {
+    state.qrZoomOpen = false;
+    setEditorOpen(true);
   });
 
   qrZoomModal?.addEventListener('click', (e) => {
