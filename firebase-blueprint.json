@@ -149,7 +149,7 @@
       "properties": {
         "ownerId": {
           "type": "string",
-          "description": "Firebase Auth UID of the trainee submitting the check-in.",
+          "description": "Server-derived anonymous trainee identifier (anon_<sha256>) computed from roomCode + device token.",
           "maxLength": 128
         },
         "roomId": {
@@ -159,7 +159,7 @@
         },
         "roomOwnerId": {
           "type": "string",
-          "description": "Trainer UID owning the parent LiveRoom (verified against parent room).",
+          "description": "Trainer UID owning the parent LiveRoom (verified server-side against parent room).",
           "maxLength": 128
         },
         "status": {
@@ -206,7 +206,7 @@
   "firestore": {
     "/liveRooms/{roomId}": {
       "schema": "LiveRoom",
-      "description": "Real-time classroom stage rooms keyed by uppercase room code."
+      "description": "Trainer-owned real-time classroom stage rooms keyed by uppercase room code."
     },
     "/courseTemplates/{templateId}": {
       "schema": "CourseTemplate",
@@ -214,7 +214,7 @@
     },
     "/roomCheckins/{checkinId}": {
       "schema": "RoomCheckin",
-      "description": "Per-trainee lab progress check-ins keyed by {roomId}_{traineeUid}, readable only by the trainee and the room trainer."
+      "description": "Per-trainee lab progress check-ins keyed by {roomId}_{anonOwnerId}, written server-side by Cloud Run /api/checkin and readable/resolvable/clearable directly only by the room trainer."
     }
   }
 }

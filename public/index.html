@@ -95,16 +95,42 @@
       </main>
 
       <!-- Trainee Lab Progress Corner Pill (shown only when trainer enables check-in) -->
-      <aside id="checkinCorner" class="checkin-corner hidden" aria-label="学员实验进度打卡">
+      <aside
+        id="checkinCorner"
+        class="checkin-corner hidden"
+        role="button"
+        tabindex="0"
+        title="点击居中放大二维码，方便后排学员扫码"
+        aria-label="学员实验进度打卡，点击放大二维码"
+      >
         <img id="checkinQrImg" class="corner-qr-img" src="" alt="学员实验进度打卡二维码" />
         <div class="corner-qr-meta">
           <div class="corner-qr-title">扫码上报实验进度</div>
+          <div class="corner-qr-hint">免登录 · 点击放大</div>
           <div class="corner-qr-stats">
             <span class="st-pill emerald">✅ <strong id="checkinDoneCount" class="mono-num">0</strong> 已完成</span>
             <span class="st-pill amber">🙋 <strong id="checkinHelpCount" class="mono-num">0</strong> 待协助</span>
           </div>
         </div>
       </aside>
+
+      <!-- Centered QR Spotlight Modal for Back-Row Scanning -->
+      <div id="qrZoomModal" class="qr-zoom-modal hidden" role="dialog" aria-modal="true" aria-label="放大展示学员打卡二维码">
+        <div class="qr-zoom-card">
+          <button id="closeQrZoomBtn" type="button" class="mini-icon-btn qr-zoom-close" aria-label="收回右下角">✕</button>
+          <div class="qr-zoom-kicker">微信 / 手机相机扫码 · 无需登录</div>
+          <h2 class="qr-zoom-title">扫码上报实验进度</h2>
+          <div class="qr-zoom-frame">
+            <img id="qrZoomImg" class="qr-zoom-img" src="" alt="放大后的学员打卡二维码" />
+          </div>
+          <div class="qr-zoom-meta">
+            <span class="qr-zoom-room">房间号 <strong id="qrZoomRoomCode" class="mono-num">------</strong></span>
+            <span class="st-pill emerald">✅ <strong id="qrZoomDoneCount" class="mono-num">0</strong> 已完成</span>
+            <span class="st-pill amber">🙋 <strong id="qrZoomHelpCount" class="mono-num">0</strong> 待协助</span>
+          </div>
+          <p class="qr-zoom-hint">点击任意空白处或按 Esc 键收回右下角</p>
+        </div>
+      </div>
 
       <!-- Inline floating popover: Duration & Agenda Editor -->
       <section id="editorPopover" class="editor-popover hidden" aria-label="编辑倒计时与大屏公告">

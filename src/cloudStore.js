@@ -4,7 +4,6 @@ import {
   collection,
   deleteDoc,
   doc,
-  getDoc,
   getDocs,
   limit,
   onSnapshot,
@@ -268,13 +267,64 @@ export async function deleteCourseTemplate(templateId) {
   }
 }
 
+export async function rotateTrainerRoom(uid, oldRoomCode, oldCheckins, currentStage) {
+  if (Array.isArray(oldCheckins) && oldCheckins.length > 0) {
+    await clearRoomCheckins(oldCheckins);
+  }
+  const prevCode = normalizeRoomCode(oldRoomCode);
+  if (prevCode) {
+    try {
+      await deleteDoc(doc(db, ROOMS_COL, prevCode));
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, `${ROOMS_COL}/${prevCode}`);
+    }
+  }
+
+  let roomCode = generateRoomCode();
+  if (roomCode === prevCode) {
+    roomCode = generateRoomCode();
+  }
+  const roomPath = `${ROOMS_COL}/${roomCode}`;
+  const sceneId = VALID_SCENE_IDS.has(currentStage?.sceneId) ? currentStage.sceneId : 'break';
+  const base = SCENES[sceneId];
+  const durationSec = clampInt(currentStage?.durationSec, 60, 10800, base.defaultMinutes * 60);
+  const remainingSecAtSync = clampInt(currentStage?.remainingSec, 0, durationSec, durationSec);
+
+  const docData = {
+    ownerId: uid,
+    roomCode,
+    sceneId,
+    title: String(currentStage?.title ?? base.title).trim().slice(0, 36) || base.title,
+    agenda: String(currentStage?.agenda ?? base.agenda).trim().slice(0, 200),
+    durationSec,
+    remainingSecAtSync,
+    running: Boolean(currentStage?.running ?? true),
+    intensity: clampInt(currentStage?.intensity, 0, 100, 55),
+    broadcastText: '',
+    broadcastSeq: 0,
+    checkinEnabled: false,
+    activeTemplateId: String(currentStage?.activeTemplateId ?? '').trim().slice(0, 128),
+    activeStepIndex: clampInt(currentStage?.activeStepIndex, -1, 19, -1),
+    syncedAtMs: Date.now(),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, ROOMS_COL, roomCode), docData);
+    return normalizeRoomDoc(roomCode, { ...docData, updatedAt: Timestamp.now() });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, roomPath);
+  }
+}
+
 export function subscribeRoomCheckinsForTrainer(roomId, trainerUid, onCheckins, onError) {
   const code = normalizeRoomCode(roomId);
   const q = query(
     collection(db, CHECKINS_COL),
     where('roomId', '==', code),
     where('roomOwnerId', '==', trainerUid),
-    limit(100),
+    limit(200),
   );
   return onSnapshot(
     q,
@@ -304,80 +354,6 @@ export function subscribeRoomCheckinsForTrainer(roomId, trainerUid, onCheckins, 
       }
     },
   );
-}
-
-export function subscribeMyCheckin(roomId, traineeUid, onMine, onError) {
-  const code = normalizeRoomCode(roomId);
-  const docId = `${code}_${traineeUid}`;
-  const path = `${CHECKINS_COL}/${docId}`;
-  return onSnapshot(
-    doc(db, CHECKINS_COL, docId),
-    (snap) => {
-      if (!snap.exists()) {
-        onMine(null);
-        return;
-      }
-      const data = snap.data();
-      onMine({
-        id: snap.id,
-        ownerId: String(data.ownerId ?? traineeUid),
-        roomId: String(data.roomId ?? code),
-        roomOwnerId: String(data.roomOwnerId ?? ''),
-        status: data.status === 'help' ? 'help' : 'done',
-        seatLabel: String(data.seatLabel ?? ''),
-        note: String(data.note ?? ''),
-        resolved: Boolean(data.resolved),
-        updatedAtMs: toMillis(data.updatedAt),
-      });
-    },
-    (err) => {
-      try {
-        handleFirestoreError(err, OperationType.GET, path);
-      } catch (wrapped) {
-        onError(wrapped instanceof Error ? wrapped.message : String(wrapped));
-      }
-    },
-  );
-}
-
-export async function upsertTraineeCheckin(roomId, roomOwnerId, traineeUid, payload) {
-  const code = normalizeRoomCode(roomId);
-  const docId = `${code}_${traineeUid}`;
-  const path = `${CHECKINS_COL}/${docId}`;
-  const status = payload.status === 'help' ? 'help' : 'done';
-  const seatLabel = String(payload.seatLabel ?? '').trim().slice(0, 32);
-  const note = String(payload.note ?? '').trim().slice(0, 120);
-
-  let op = OperationType.CREATE;
-  try {
-    const ref = doc(db, CHECKINS_COL, docId);
-    const existing = await getDoc(ref);
-    if (existing.exists()) {
-      op = OperationType.UPDATE;
-      await updateDoc(ref, {
-        status,
-        seatLabel,
-        note,
-        resolved: false,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      op = OperationType.CREATE;
-      await setDoc(ref, {
-        ownerId: traineeUid,
-        roomId: code,
-        roomOwnerId,
-        status,
-        seatLabel,
-        note,
-        resolved: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    }
-  } catch (err) {
-    handleFirestoreError(err, op, path);
-  }
 }
 
 export async function resolveTraineeCheckin(checkinId, resolved) {

@@ -548,7 +548,11 @@ export function mountRemoteView(root, rawRoomCode) {
         render();
       },
       (err) => {
-        errorMsg = err;
+        const msg = String(err ?? '');
+        errorMsg =
+          msg.includes('permission') || msg.includes('PERMISSION_DENIED')
+            ? '未找到该房间，或当前登录账号不是该房间的创建讲师（如大屏已刷新房间码，请重新扫码）。'
+            : msg;
         render();
       },
     );

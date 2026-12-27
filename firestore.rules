@@ -8,15 +8,15 @@ rules_version = '2';
 //    - title: string (required, 1..36 chars)
 //    - agenda: string (required, <= 200 chars)
 //    - durationSec: int (required, 60..10800)
-//    - remainingSecAtSync: int (required, 0..10800)
+//    - remainingSecAtSync: int (required, 0..durationSec)
 //    - running: bool (required)
 //    - intensity: int (required, 0..100)
 //    - broadcastText: string (required, <= 140 chars)
-//    - broadcastSeq: int (required, 0..1000000, == 0 on create)
+//    - broadcastSeq: int (required, 0..1000000, == 0 on create, monotonic on update)
 //    - checkinEnabled: bool (required)
 //    - activeTemplateId: string (required, <= 128 chars)
 //    - activeStepIndex: int (required, -1..19)
-//    - syncedAtMs: int (required, > 0)
+//    - syncedAtMs: int (required, 1..4102444800000)
 //    - createdAt: timestamp (required, immutable, == request.time on create)
 //    - updatedAt: timestamp (required, == request.time on create/update)
 //
@@ -27,31 +27,28 @@ rules_version = '2';
 //    - createdAt: timestamp (required, immutable, == request.time on create)
 //    - updatedAt: timestamp (required, == request.time on create/update)
 //
-// 3. /roomCheckins/{checkinId} (ID: {roomId}_{ownerId})
-//    - ownerId: string (required, immutable, == request.auth.uid on create, 1..128 chars)
-//    - roomId: string (required, immutable, parent LiveRoom exists & checkinEnabled == true)
-//    - roomOwnerId: string (required, immutable, matches parent LiveRoom.ownerId)
+// 3. /roomCheckins/{checkinId} (ID: {roomId}_{ownerId}, written server-side by Cloud Run API)
+//    - ownerId: string (required, immutable, 1..128 chars, server-derived anon hash)
+//    - roomId: string (required, immutable, 4..12 uppercase alphanumeric roomCode)
+//    - roomOwnerId: string (required, immutable, trainer UID)
 //    - status: string (required, 'done' | 'help')
 //    - seatLabel: string (required, <= 32 chars)
 //    - note: string (required, <= 120 chars)
-//    - resolved: bool (required, false on create & trainee update; trainer may toggle)
-//    - createdAt: timestamp (required, immutable, == request.time on create)
-//    - updatedAt: timestamp (required, == request.time on create/update)
+//    - resolved: bool (required, trainer may toggle)
+//    - createdAt: timestamp (required, immutable)
+//    - updatedAt: timestamp (required, == request.time on trainer update)
 //
 // Access Matrix:
 // - /liveRooms/{roomId}:
-//     get: any signed-in user holding the exact roomCode (non-PII stage state)
-//     list: owner only (resource.data.ownerId == request.auth.uid)
-//     create, update, delete: owner only
+//     get, list, create, update, delete: room trainer owner only (ownerId == request.auth.uid)
+//     (Trainee zero-login check-in view reads non-PII room projection strictly via Cloud Run /api/checkin/state)
 // - /courseTemplates/{templateId}:
 //     get, list, create, update, delete: owner only (ownerId == request.auth.uid)
 // - /roomCheckins/{checkinId}:
-//     get: own deterministic {roomId}_{uid} path when non-existent, or submitting trainee (ownerId) / room trainer (roomOwnerId) when existing
-//     list: submitting trainee (ownerId) OR room trainer (roomOwnerId)
-//     create: signed-in trainee with deterministic doc ID {roomId}_{uid} when parent room has checkinEnabled == true
-//     update: trainee updates own status/seatLabel/note (resolved == false) while checkinEnabled == true;
-//             room trainer updates resolved & updatedAt only
-//     delete: submitting trainee OR room trainer
+//     get, list: room trainer only (roomOwnerId == request.auth.uid)
+//     create: denied for direct browser clients (created/updated/deleted for trainees solely via Cloud Run /api/checkin)
+//     update: room trainer only (resolved & updatedAt fields only)
+//     delete: room trainer only (clearing check-ins between lab rounds)
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -121,7 +118,7 @@ service cloud.firestore {
         && data.durationSec <= 10800
         && data.remainingSecAtSync is int
         && data.remainingSecAtSync >= 0
-        && data.remainingSecAtSync <= 10800
+        && data.remainingSecAtSync <= data.durationSec
         && data.running is bool
         && data.intensity is int
         && data.intensity >= 0
@@ -139,6 +136,7 @@ service cloud.firestore {
         && data.activeStepIndex <= 19
         && data.syncedAtMs is int
         && data.syncedAtMs > 0
+        && data.syncedAtMs <= 4102444800000
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -251,7 +249,9 @@ service cloud.firestore {
     }
 
     match /liveRooms/{roomId} {
-      allow get: if isAuthenticated();
+      allow get: if isAuthenticated()
+        && resource != null
+        && resource.data.ownerId == request.auth.uid;
       allow list: if isAuthenticated()
         && resource.data.ownerId == request.auth.uid;
       allow create: if isAuthenticated()
@@ -265,6 +265,7 @@ service cloud.firestore {
       allow update: if isAuthenticated()
         && resource.data.ownerId == request.auth.uid
         && areImmutableFieldsUnchanged(['ownerId', 'roomCode', 'createdAt'])
+        && request.resource.data.broadcastSeq >= resource.data.broadcastSeq
         && isValidLiveRoom(request.resource.data)
         && request.resource.data.updatedAt == request.time;
       allow delete: if isAuthenticated()
@@ -272,7 +273,10 @@ service cloud.firestore {
     }
 
     match /courseTemplates/{templateId} {
-      allow get, list: if isAuthenticated()
+      allow get: if isAuthenticated()
+        && resource != null
+        && resource.data.ownerId == request.auth.uid;
+      allow list: if isAuthenticated()
         && resource.data.ownerId == request.auth.uid;
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
@@ -288,61 +292,29 @@ service cloud.firestore {
         && resource.data.ownerId == request.auth.uid;
     }
 
-    function isOwnCheckinDocId(checkinId) {
-      return checkinId.split('_').size() >= 2
-        && isValidRoomCode(checkinId.split('_')[0])
-        && checkinId == checkinId.split('_')[0] + '_' + request.auth.uid;
-    }
-
     match /roomCheckins/{checkinId} {
       allow get: if isAuthenticated()
-        && (
-          (resource == null && isOwnCheckinDocId(checkinId))
-          || (
-            resource != null
-            && (
-              resource.data.ownerId == request.auth.uid
-              || resource.data.roomOwnerId == request.auth.uid
-            )
-          )
-        );
+        && resource != null
+        && resource.data.roomOwnerId == request.auth.uid;
       allow list: if isAuthenticated()
-        && (
-          resource.data.ownerId == request.auth.uid
-          || resource.data.roomOwnerId == request.auth.uid
-        );
-      allow create: if isAuthenticated()
-        && request.resource.data.ownerId == request.auth.uid
-        && isValidRoomCheckin(request.resource.data)
-        && checkinId == request.resource.data.roomId + '_' + request.auth.uid
-        && request.resource.data.resolved == false
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time
-        && exists(/databases/$(database)/documents/liveRooms/$(request.resource.data.roomId))
-        && get(/databases/$(database)/documents/liveRooms/$(request.resource.data.roomId)).data.checkinEnabled == true
-        && request.resource.data.roomOwnerId == get(/databases/$(database)/documents/liveRooms/$(request.resource.data.roomId)).data.ownerId;
+        && resource.data.roomOwnerId == request.auth.uid;
+      allow create: if false;
       allow update: if isAuthenticated()
-        && areImmutableFieldsUnchanged(['ownerId', 'roomId', 'roomOwnerId', 'createdAt'])
+        && resource.data.roomOwnerId == request.auth.uid
+        && areImmutableFieldsUnchanged([
+          'ownerId',
+          'roomId',
+          'roomOwnerId',
+          'status',
+          'seatLabel',
+          'note',
+          'createdAt'
+        ])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resolved', 'updatedAt'])
         && isValidRoomCheckin(request.resource.data)
-        && request.resource.data.updatedAt == request.time
-        && (
-          (
-            resource.data.ownerId == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'seatLabel', 'note', 'resolved', 'updatedAt'])
-            && request.resource.data.resolved == false
-            && exists(/databases/$(database)/documents/liveRooms/$(resource.data.roomId))
-            && get(/databases/$(database)/documents/liveRooms/$(resource.data.roomId)).data.checkinEnabled == true
-          )
-          || (
-            resource.data.roomOwnerId == request.auth.uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resolved', 'updatedAt'])
-          )
-        );
+        && request.resource.data.updatedAt == request.time;
       allow delete: if isAuthenticated()
-        && (
-          resource.data.ownerId == request.auth.uid
-          || resource.data.roomOwnerId == request.auth.uid
-        );
+        && resource.data.roomOwnerId == request.auth.uid;
     }
 
     match /{document=**} {

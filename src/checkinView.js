@@ -1,19 +1,8 @@
-import { onAuthStateChanged } from 'firebase/auth';
-import {
-  deleteCheckin,
-  normalizeRoomCode,
-  subscribeLiveRoom,
-  subscribeMyCheckin,
-  upsertTraineeCheckin,
-} from './cloudStore.js';
-import {
-  auth,
-  getStandaloneAuthUrl,
-  isEmbeddedFrame,
-  signInWithGoogle,
-  signOutGoogle,
-} from './firebase.js';
+import { normalizeRoomCode } from './cloudStore.js';
 import { SCENES, computeLiveRemaining, formatCountdown } from './scenes.js';
+
+const TOKEN_STORAGE_KEY = 'sv_checkin_token_v1';
+const SEAT_STORAGE_KEY = 'sv_checkin_seat_v1';
 
 function escapeHtml(text) {
   return String(text ?? '')
@@ -23,22 +12,58 @@ function escapeHtml(text) {
     .replaceAll('"', '&quot;');
 }
 
+function getOrCreateClientToken() {
+  try {
+    const existing = window.localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (existing && /^[a-f0-9]{16,64}$/.test(existing)) {
+      return existing;
+    }
+  } catch {
+    // Ignore storage restriction in private webviews.
+  }
+
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  const token = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  try {
+    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } catch {
+    // Fallback to in-memory token for this tab session.
+  }
+  return token;
+}
+
+function loadSavedSeat() {
+  try {
+    return String(window.localStorage.getItem(SEAT_STORAGE_KEY) ?? '').trim().slice(0, 32);
+  } catch {
+    return '';
+  }
+}
+
+function saveSeat(seat) {
+  try {
+    if (seat) window.localStorage.setItem(SEAT_STORAGE_KEY, seat);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
 export function mountCheckinView(root, rawRoomCode) {
   const roomCode = normalizeRoomCode(rawRoomCode);
+  const clientToken = getOrCreateClientToken();
   document.body.classList.add('mobile-mode');
-  document.title = roomCode ? `实验进度打卡 · ${roomCode}` : '实验进度打卡';
+  document.title = roomCode ? `实验进度上报 · ${roomCode}` : '实验进度上报';
 
-  let currentUser = null;
+  let loading = true;
   let room = null;
   let myCheckin = null;
-  let seatDraft = '';
+  let seatDraft = loadSavedSeat();
   let noteDraft = '';
   let saving = false;
   let errorMsg = '';
   let toastMsg = '';
-  let fallbackUrl = isEmbeddedFrame() ? getStandaloneAuthUrl() : '';
-  let unsubRoom = null;
-  let unsubMine = null;
+  let pollInFlight = false;
 
   function showToast(msg) {
     toastMsg = msg;
@@ -51,11 +76,16 @@ export function mountCheckinView(root, rawRoomCode) {
     }, 2600);
   }
 
-  function cleanupSubs() {
-    unsubRoom?.();
-    unsubMine?.();
-    unsubRoom = null;
-    unsubMine = null;
+  function captureDraftInputs() {
+    const seatInput = root.querySelector('input[name="seat"]');
+    const noteInput = root.querySelector('input[name="note"]');
+    if (seatInput) seatDraft = String(seatInput.value ?? '').trim().slice(0, 32);
+    if (noteInput) noteDraft = String(noteInput.value ?? '').trim().slice(0, 120);
+  }
+
+  function isUserTyping() {
+    const active = document.activeElement;
+    return Boolean(active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA'));
   }
 
   function updateCountdownOnly() {
@@ -64,25 +94,102 @@ export function mountCheckinView(root, rawRoomCode) {
     el.textContent = formatCountdown(computeLiveRemaining(room));
   }
 
+  async function fetchState(silent = false) {
+    if (!roomCode || pollInFlight) return;
+    pollInFlight = true;
+    try {
+      const qs = new URLSearchParams({ room: roomCode, token: clientToken });
+      const resp = await fetch(`/api/checkin/state?${qs.toString()}`, {
+        cache: 'no-store',
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        if (!silent || !room) {
+          errorMsg = data.error || '暂时无法连接到课堂房间，请稍后刷新重试。';
+          if (resp.status === 404) room = null;
+        }
+      } else {
+        room = data.room;
+        myCheckin = data.checkin ?? null;
+        if (!seatDraft && myCheckin?.seatLabel && myCheckin.seatLabel !== '学员') {
+          seatDraft = myCheckin.seatLabel;
+        }
+        errorMsg = '';
+      }
+    } catch {
+      if (!silent || !room) {
+        errorMsg = '网络连接不稳定，请检查网络后点击刷新。';
+      }
+    } finally {
+      loading = false;
+      pollInFlight = false;
+      if (!silent || !isUserTyping()) {
+        captureDraftInputs();
+        render();
+      }
+    }
+  }
+
   async function submitStatus(status) {
-    if (!currentUser || !room || !room.checkinEnabled) return;
-    const seatInput = root.querySelector('input[name="seat"]');
-    const noteInput = root.querySelector('input[name="note"]');
-    seatDraft = String(seatInput?.value ?? seatDraft).trim().slice(0, 32);
-    noteDraft = String(noteInput?.value ?? noteDraft).trim().slice(0, 120);
+    if (!room || !room.checkinEnabled || saving) return;
+    captureDraftInputs();
+    saveSeat(seatDraft);
 
     saving = true;
     errorMsg = '';
     render();
     try {
-      await upsertTraineeCheckin(room.roomCode, room.ownerId, currentUser.uid, {
-        status,
-        seatLabel: seatDraft || currentUser.displayName?.slice(0, 24) || '学员',
-        note: status === 'help' ? noteDraft : '',
+      const resp = await fetch('/api/checkin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roomCode: room.roomCode,
+          clientToken,
+          status,
+          seatLabel: seatDraft || '学员',
+          note: status === 'help' ? noteDraft : '',
+        }),
       });
-      showToast(status === 'done' ? '已上报：完成当前实验！' : '已通知讲师，请稍候协助');
-    } catch (err) {
-      errorMsg = err instanceof Error ? err.message : String(err);
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        errorMsg = data.error || '上报失败，请稍后再试。';
+        if (resp.status === 403 && room) {
+          room = { ...room, checkinEnabled: false };
+        }
+      } else {
+        if (data.room) room = data.room;
+        myCheckin = data.checkin ?? null;
+        if (status === 'done') noteDraft = '';
+        showToast(status === 'done' ? '已上报：完成当前实验！' : '已通知讲师，请稍候协助');
+      }
+    } catch {
+      errorMsg = '网络请求失败，请稍后重试。';
+    } finally {
+      saving = false;
+      render();
+    }
+  }
+
+  async function withdrawStatus() {
+    if (!room || !myCheckin || saving) return;
+    captureDraftInputs();
+    saving = true;
+    errorMsg = '';
+    render();
+    try {
+      const qs = new URLSearchParams({ room: room.roomCode, token: clientToken });
+      const resp = await fetch(`/api/checkin?${qs.toString()}`, {
+        method: 'DELETE',
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || !data.ok) {
+        errorMsg = data.error || '撤回失败，请稍后重试。';
+      } else {
+        myCheckin = null;
+        showToast('已撤回上报状态');
+      }
+    } catch {
+      errorMsg = '网络请求失败，请稍后重试。';
     } finally {
       saving = false;
       render();
@@ -95,7 +202,7 @@ export function mountCheckinView(root, rawRoomCode) {
         <div class="mobile-shell">
           <div class="mobile-card">
             <h1 class="mobile-title">未识别到课堂房间号</h1>
-            <p class="mobile-muted">请扫描投影大屏右下角的二维码进入实验进度打卡页面。</p>
+            <p class="mobile-muted">请扫描投影大屏上的二维码进入实验进度上报页面。</p>
             <a class="m-btn primary" href="/">返回首页</a>
           </div>
         </div>
@@ -103,30 +210,16 @@ export function mountCheckinView(root, rawRoomCode) {
       return;
     }
 
-    if (!currentUser) {
+    if (loading && !room) {
       root.innerHTML = `
         <div class="mobile-shell">
           <div class="mobile-card">
-            <div class="mobile-kicker">学员实验进度 · 房间 ${escapeHtml(roomCode)}</div>
-            <h1 class="mobile-title">登录并上报实验进度</h1>
-            <p class="mobile-muted">使用 Google 账号一键登录后，可随时点击「我已完成」或「需要协助」，仅本场讲师可见您的座位与求助信息。</p>
-            ${errorMsg ? `<div class="m-alert" role="alert">${escapeHtml(errorMsg)}</div>` : ''}
-            <button type="button" class="m-btn primary" data-action="signin">使用 Google 账号登录</button>
-            ${
-              fallbackUrl
-                ? `<a class="m-link-btn" href="${escapeHtml(fallbackUrl)}" target="_blank" rel="noopener noreferrer">↗ 在新浏览器窗口中打开登录</a>`
-                : ''
-            }
+            <div class="mobile-kicker">课堂实验进度 · 房间 ${escapeHtml(roomCode)}</div>
+            <h1 class="mobile-title">正在连接课堂房间...</h1>
+            <p class="mobile-muted">无需登录，连接成功后即可一键上报实验进度。</p>
           </div>
         </div>
       `;
-      root.querySelector('[data-action="signin"]')?.addEventListener('click', async () => {
-        errorMsg = '';
-        const res = await signInWithGoogle();
-        if (res.needsStandaloneWindow) fallbackUrl = getStandaloneAuthUrl();
-        if (res.errorMessage) errorMsg = res.errorMessage;
-        render();
-      });
       return;
     }
 
@@ -135,19 +228,23 @@ export function mountCheckinView(root, rawRoomCode) {
         <div class="mobile-shell">
           <div class="mobile-card">
             <div class="mobile-kicker">房间 ${escapeHtml(roomCode)}</div>
-            <h1 class="mobile-title">正在连接课堂房间...</h1>
+            <h1 class="mobile-title">暂未连接到课堂房间</h1>
             ${errorMsg ? `<div class="m-alert" role="alert">${escapeHtml(errorMsg)}</div>` : ''}
-            <button type="button" class="m-btn" data-action="signout">退出登录</button>
+            <button type="button" class="m-btn primary" data-action="refresh">重新连接</button>
           </div>
         </div>
       `;
-      root.querySelector('[data-action="signout"]')?.addEventListener('click', () => void signOutGoogle());
+      root.querySelector('[data-action="refresh"]')?.addEventListener('click', () => {
+        loading = true;
+        render();
+        void fetchState(false);
+      });
       return;
     }
 
     const sceneMeta = SCENES[room.sceneId] ?? SCENES.lab;
     const rem = computeLiveRemaining(room);
-    const defaultSeat = seatDraft || myCheckin?.seatLabel || currentUser.displayName?.slice(0, 24) || '';
+    const defaultSeat = seatDraft || (myCheckin?.seatLabel && myCheckin.seatLabel !== '学员' ? myCheckin.seatLabel : '');
     const defaultNote = noteDraft || myCheckin?.note || '';
 
     const statusBanner = !myCheckin
@@ -164,10 +261,10 @@ export function mountCheckinView(root, rawRoomCode) {
       <div class="mobile-shell">
         <header class="mobile-top">
           <div>
-            <div class="mobile-kicker">课堂实验进度 · 房间 ${escapeHtml(room.roomCode)}</div>
-            <div class="mobile-sub">${escapeHtml(currentUser.displayName || currentUser.email || '学员')}</div>
+            <div class="mobile-kicker">免登录实验进度 · 房间 ${escapeHtml(room.roomCode)}</div>
+            <div class="mobile-sub">扫码即用 · 仅本场讲师可见</div>
           </div>
-          <button type="button" class="m-chip-btn" data-action="signout">退出</button>
+          <button type="button" class="m-chip-btn" data-action="refresh">刷新状态</button>
         </header>
 
         ${errorMsg ? `<div class="m-alert" role="alert">${escapeHtml(errorMsg)}</div>` : ''}
@@ -192,7 +289,8 @@ export function mountCheckinView(root, rawRoomCode) {
             ? `
               <section class="mobile-card">
                 <h2 class="m-sec-title">当前未开放进度上报</h2>
-                <p class="mobile-muted">讲师暂未开启本环节的实验进度打卡，请等待大屏提示。</p>
+                <p class="mobile-muted">讲师暂未开启或已结束本轮实验打卡，请等待大屏提示。</p>
+                <button type="button" class="m-btn" data-action="refresh">刷新查看是否开启</button>
               </section>
             `
             : `
@@ -200,13 +298,13 @@ export function mountCheckinView(root, rawRoomCode) {
                 ${statusBanner}
                 <div class="m-stack">
                   <label class="field">
-                    <span>您的座位号或称呼（方便讲师快速找到您）</span>
+                    <span>您的座位号或称呼（选填，方便讲师快速找到您）</span>
                     <input
                       type="text"
                       class="m-input"
                       name="seat"
                       maxlength="32"
-                      placeholder="例如：第 2 排左 3 / Alex"
+                      placeholder="例如：第 2 排左 3 / 小林"
                       value="${escapeHtml(defaultSeat)}"
                     />
                   </label>
@@ -231,7 +329,7 @@ export function mountCheckinView(root, rawRoomCode) {
                     >
                       <span class="m-action-emoji">✅</span>
                       <strong>我已完成</strong>
-                      <span class="mobile-muted">上报进度给大屏</span>
+                      <span class="mobile-muted">一键同步大屏进度</span>
                     </button>
 
                     <button
@@ -248,7 +346,9 @@ export function mountCheckinView(root, rawRoomCode) {
 
                   ${
                     myCheckin
-                      ? `<button type="button" class="m-btn" data-action="withdraw">撤回我的上报状态</button>`
+                      ? `<button type="button" class="m-btn" data-action="withdraw" ${
+                          saving ? 'disabled' : ''
+                        }>撤回我的上报状态</button>`
                       : ''
                   }
                 </div>
@@ -258,67 +358,32 @@ export function mountCheckinView(root, rawRoomCode) {
       </div>
     `;
 
-    root.querySelector('[data-action="signout"]')?.addEventListener('click', () => void signOutGoogle());
+    root.querySelectorAll('[data-action="refresh"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        captureDraftInputs();
+        void fetchState(false);
+      });
+    });
     root.querySelector('[data-action="mark-done"]')?.addEventListener('click', () => void submitStatus('done'));
     root.querySelector('[data-action="mark-help"]')?.addEventListener('click', () => void submitStatus('help'));
-    root.querySelector('[data-action="withdraw"]')?.addEventListener('click', async () => {
-      if (!myCheckin) return;
-      try {
-        await deleteCheckin(myCheckin.id);
-        showToast('已撤回上报状态');
-      } catch (err) {
-        errorMsg = err instanceof Error ? err.message : String(err);
-        render();
-      }
-    });
+    root.querySelector('[data-action="withdraw"]')?.addEventListener('click', () => void withdrawStatus());
   }
 
-  onAuthStateChanged(auth, (user) => {
-    cleanupSubs();
-    currentUser = user;
-    room = null;
-    myCheckin = null;
-    errorMsg = '';
-
-    if (!user || !roomCode) {
-      render();
-      return;
-    }
-
-    fallbackUrl = '';
-    unsubRoom = subscribeLiveRoom(
-      roomCode,
-      (nextRoom) => {
-        room = nextRoom;
-        render();
-      },
-      (err) => {
-        errorMsg = err;
-        render();
-      },
-    );
-
-    unsubMine = subscribeMyCheckin(
-      roomCode,
-      user.uid,
-      (mine) => {
-        myCheckin = mine;
-        render();
-      },
-      (err) => {
-        errorMsg = err;
-        render();
-      },
-    );
-
-    render();
-  });
-
-  const timer = window.setInterval(updateCountdownOnly, 500);
-  window.addEventListener('beforeunload', () => {
-    cleanupSubs();
-    window.clearInterval(timer);
-  });
-
   render();
+  void fetchState(false);
+
+  const countdownTimer = window.setInterval(updateCountdownOnly, 500);
+  const pollTimer = window.setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      void fetchState(true);
+    }
+  }, 12_000);
+  const onFocus = () => void fetchState(true);
+  window.addEventListener('focus', onFocus);
+
+  window.addEventListener('beforeunload', () => {
+    window.clearInterval(countdownTimer);
+    window.clearInterval(pollTimer);
+    window.removeEventListener('focus', onFocus);
+  });
 }

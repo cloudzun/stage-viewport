@@ -8,6 +8,7 @@ import {
   deleteCourseTemplate,
   ensureTrainerRoom,
   resolveTraineeCheckin,
+  rotateTrainerRoom,
   subscribeCourseTemplates,
   subscribeLiveRoom,
   subscribeRoomCheckinsForTrainer,
@@ -96,6 +97,13 @@ function bootStageProjection() {
   const checkinDoneCount = document.getElementById('checkinDoneCount');
   const checkinHelpCount = document.getElementById('checkinHelpCount');
 
+  const qrZoomModal = document.getElementById('qrZoomModal');
+  const closeQrZoomBtn = document.getElementById('closeQrZoomBtn');
+  const qrZoomImg = document.getElementById('qrZoomImg');
+  const qrZoomRoomCode = document.getElementById('qrZoomRoomCode');
+  const qrZoomDoneCount = document.getElementById('qrZoomDoneCount');
+  const qrZoomHelpCount = document.getElementById('qrZoomHelpCount');
+
   const sceneButtons = Array.from(document.querySelectorAll('.scene-btn'));
   const togglePlayBtn = document.getElementById('togglePlayBtn');
   const addOneBtn = document.getElementById('addOneBtn');
@@ -134,6 +142,7 @@ function bootStageProjection() {
     lastTickMs: performance.now(),
     editorOpen: false,
     studioOpen: false,
+    qrZoomOpen: false,
     studioTab: 'remote', // 'remote' | 'templates'
 
     // Cloud Trainer Studio state
@@ -293,20 +302,28 @@ function bootStageProjection() {
       courseStepBar.classList.add('hidden');
     }
 
-    // Trainee Progress Corner Pill
+    // Trainee Progress Corner Pill & Centered QR Spotlight Modal
     if (state.liveRoom && state.liveRoom.checkinEnabled) {
       checkinCorner.classList.remove('hidden');
       const checkinUrl = buildModeUrl('checkin', state.liveRoom.roomCode);
       if (checkinUrl !== lastCheckinQrUrl) {
         lastCheckinQrUrl = checkinUrl;
-        checkinQrImg.src = createQrSvgDataUrl(checkinUrl);
+        const qrDataUrl = createQrSvgDataUrl(checkinUrl);
+        checkinQrImg.src = qrDataUrl;
+        if (qrZoomImg) qrZoomImg.src = qrDataUrl;
       }
       const done = state.checkins.filter((c) => c.status === 'done').length;
       const pendingHelp = state.checkins.filter((c) => c.status === 'help' && !c.resolved).length;
       checkinDoneCount.textContent = String(done);
       checkinHelpCount.textContent = String(pendingHelp);
+      if (qrZoomRoomCode) qrZoomRoomCode.textContent = state.liveRoom.roomCode;
+      if (qrZoomDoneCount) qrZoomDoneCount.textContent = String(done);
+      if (qrZoomHelpCount) qrZoomHelpCount.textContent = String(pendingHelp);
+      if (qrZoomModal) qrZoomModal.classList.toggle('hidden', !state.qrZoomOpen);
     } else {
+      state.qrZoomOpen = false;
       checkinCorner.classList.add('hidden');
+      if (qrZoomModal) qrZoomModal.classList.add('hidden');
     }
 
     for (const btn of sceneButtons) {
@@ -632,6 +649,7 @@ function bootStageProjection() {
               <div class="studio-btn-row">
                 <button type="button" class="mini-pill-btn" data-st="copy-remote">复制遥控链接</button>
                 <a class="mini-pill-btn" href="${escapeHtml(remoteUrl)}" target="_blank" rel="noopener noreferrer">新窗口打开</a>
+                <button type="button" class="mini-pill-btn" data-st="rotate-room" ${state.cloudBusy ? 'disabled' : ''}>🔄 换新房间码</button>
               </div>
             </div>
           </div>
@@ -659,7 +677,7 @@ function bootStageProjection() {
 
           <div class="studio-section">
             <div class="studio-sec-head">
-              <span>🙋 学员实验进度信号灯</span>
+              <span>🙋 学员实验进度信号灯（免登录直扫）</span>
               <button type="button" class="mini-pill-btn ${
                 state.liveRoom.checkinEnabled ? 'active' : ''
               }" data-st="toggle-checkin">
@@ -670,6 +688,11 @@ function bootStageProjection() {
               <span class="st-pill emerald">✅ 已完成 ${doneCount}</span>
               <span class="st-pill amber">🙋 待协助 ${pendingHelps.length}</span>
               <button type="button" class="mini-pill-btn" data-st="copy-checkin">复制学员链接</button>
+              ${
+                state.liveRoom.checkinEnabled
+                  ? `<button type="button" class="mini-pill-btn" data-st="zoom-checkin-qr">🔍 放大二维码</button>`
+                  : ''
+              }
             </div>
             ${
               pendingHelps.length > 0
@@ -708,6 +731,54 @@ function bootStageProjection() {
         studioBody.querySelector('[data-st="copy-checkin"]')?.addEventListener('click', (e) => {
           void navigator.clipboard?.writeText(checkinUrl);
           e.currentTarget.textContent = '已复制 ✓';
+        });
+        studioBody.querySelector('[data-st="zoom-checkin-qr"]')?.addEventListener('click', () => {
+          state.studioOpen = false;
+          state.qrZoomOpen = true;
+          syncUiFromState();
+        });
+        studioBody.querySelector('[data-st="rotate-room"]')?.addEventListener('click', async () => {
+          if (!state.user || !state.liveRoom || state.cloudBusy) return;
+          state.cloudBusy = true;
+          state.cloudError = '';
+          renderStudioDrawer();
+          const prevCode = state.liveRoom.roomCode;
+          const prevCheckins = state.checkins;
+          unsubRoom?.();
+          unsubRoom = null;
+          unsubCheckins?.();
+          unsubCheckins = null;
+          try {
+            const freshRoom = await rotateTrainerRoom(
+              state.user.uid,
+              prevCode,
+              prevCheckins,
+              {
+                sceneId: state.sceneId,
+                title: state.title,
+                agenda: state.agenda,
+                durationSec: state.totalSec,
+                remainingSec: state.remainingSec,
+                running: state.running,
+                intensity: Math.round(state.intensity * 100),
+                activeTemplateId: state.activeTemplateId,
+                activeStepIndex: state.activeStepIndex,
+              },
+            );
+            state.checkins = [];
+            state.broadcastText = '';
+            state.lastBroadcastSeq = 0;
+            state.qrZoomOpen = false;
+            state.cloudError = '';
+            attachRoomListeners(freshRoom.roomCode, state.user.uid);
+          } catch (err) {
+            state.cloudError = err instanceof Error ? err.message : String(err);
+            attachRoomListeners(prevCode, state.user.uid);
+          } finally {
+            state.cloudBusy = false;
+            renderStudioDrawer();
+            syncUiFromState();
+          }
         });
         studioBody.querySelector('[data-st="broadcast-form"]')?.addEventListener('submit', (e) => {
           e.preventDefault();
@@ -1147,6 +1218,35 @@ function bootStageProjection() {
     fullscreenBtn.classList.toggle('active', Boolean(document.fullscreenElement));
   });
 
+  checkinCorner.addEventListener('click', () => {
+    if (!state.liveRoom?.checkinEnabled) return;
+    state.editorOpen = false;
+    state.studioOpen = false;
+    state.qrZoomOpen = true;
+    syncUiFromState();
+    wakeHud();
+  });
+
+  checkinCorner.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      checkinCorner.click();
+    }
+  });
+
+  closeQrZoomBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.qrZoomOpen = false;
+    syncUiFromState();
+  });
+
+  qrZoomModal?.addEventListener('click', (e) => {
+    if (e.target === qrZoomModal) {
+      state.qrZoomOpen = false;
+      syncUiFromState();
+    }
+  });
+
   canvas.addEventListener('pointerdown', (e) => {
     stageEngine.triggerPulse(e.clientX, e.clientY);
     audioEngine.playPulseTone();
@@ -1210,6 +1310,10 @@ function bootStageProjection() {
     } else if (e.key === 'f' || e.key === 'F') {
       fullscreenBtn.click();
     } else if (e.key === 'Escape') {
+      if (state.qrZoomOpen) {
+        state.qrZoomOpen = false;
+        syncUiFromState();
+      }
       if (state.editorOpen) setEditorOpen(false);
       if (state.studioOpen) setStudioOpen(false);
     }

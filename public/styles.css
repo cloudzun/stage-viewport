@@ -520,16 +520,34 @@ body.hud-hidden .hud-dock {
   flex-shrink: 0;
 }
 
+.checkin-corner {
+  cursor: pointer;
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.checkin-corner:hover,
+.checkin-corner:focus-visible {
+  transform: translateY(-2px);
+  border-color: rgba(255, 186, 118, 0.45);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.58);
+  outline: none;
+}
+
 .corner-qr-meta {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
 }
 
 .corner-qr-title {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text-primary);
+}
+
+.corner-qr-hint {
+  font-size: 11px;
+  color: rgba(255, 214, 165, 0.78);
 }
 
 .corner-qr-stats {
@@ -559,6 +577,101 @@ body.hud-hidden .hud-dock {
   background: rgba(245, 158, 11, 0.2);
   color: #fde68a;
   border: 1px solid rgba(245, 158, 11, 0.38);
+}
+
+/* Centered QR Spotlight Modal for Back-Row Scanning */
+.qr-zoom-modal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(6, 8, 14, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  z-index: 45;
+  cursor: pointer;
+}
+
+.qr-zoom-modal.hidden {
+  display: none;
+}
+
+.qr-zoom-card {
+  position: relative;
+  width: min(440px, 92vw);
+  padding: 28px 28px 22px;
+  border-radius: 26px;
+  background: rgba(14, 17, 25, 0.92);
+  border: 1px solid rgba(255, 214, 165, 0.26);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  text-align: center;
+  cursor: default;
+}
+
+.qr-zoom-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
+.qr-zoom-kicker {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #ffbe76;
+  margin-bottom: 6px;
+}
+
+.qr-zoom-title {
+  margin: 0 0 18px;
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.qr-zoom-frame {
+  display: inline-flex;
+  padding: 14px;
+  border-radius: 20px;
+  background: #ffffff;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+}
+
+.qr-zoom-img {
+  width: min(270px, 64vw);
+  height: min(270px, 64vw);
+  display: block;
+}
+
+.qr-zoom-meta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.qr-zoom-room {
+  padding: 4px 11px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.qr-zoom-room strong {
+  color: var(--text-primary);
+  margin-left: 4px;
+}
+
+.qr-zoom-hint {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
 }
 
 /* Bottom Frosted Control Dock */
