@@ -1,6 +1,5 @@
 /**
- * Pure Web Audio API procedural soundscape & singing-bowl chime engine.
- * Zero external audio files required.
+ * Pure Web Audio API procedural soundscape, singing-bowl chime, and soft broadcast alert.
  */
 export class StageAudioEngine {
   constructor() {
@@ -30,7 +29,6 @@ export class StageAudioEngine {
     master.connect(ctx.destination);
     this.masterGain = master;
 
-    // 4-second seamless brown-tinted ambient noise buffer
     const sampleRate = ctx.sampleRate;
     const length = sampleRate * 4;
     const buffer = ctx.createBuffer(2, length, sampleRate);
@@ -64,7 +62,6 @@ export class StageAudioEngine {
     this.noiseFilter = noiseFilter;
     this.noiseGain = noiseGain;
 
-    // Subtle warm harmonic room pad (two gently detuned sine oscillators)
     const droneGain = ctx.createGain();
     droneGain.gain.value = 0.03;
     droneGain.connect(master);
@@ -142,7 +139,6 @@ export class StageAudioEngine {
     this.droneOscB.frequency.setTargetAtTime(p.freqB, now, tc);
   }
 
-  /** Soft crystalline pulse tone on canvas click (only when audio is enabled) */
   playPulseTone() {
     if (!this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;
@@ -163,7 +159,27 @@ export class StageAudioEngine {
     osc.stop(now + 1.15);
   }
 
-  /** Warm singing-bowl double chime when countdown reaches 00:00 */
+  playBroadcastPing() {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    for (const [offset, freq] of [
+      [0, 587.33],
+      [0.14, 880],
+    ]) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + offset);
+      gain.gain.setValueAtTime(0.0001, now + offset);
+      gain.gain.linearRampToValueAtTime(0.06, now + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.7);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.75);
+    }
+  }
+
   playCompletionChime() {
     if (!this.enabled) return;
     const ctx = this.ensureContext();

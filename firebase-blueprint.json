@@ -1,0 +1,220 @@
+{
+  "entities": {
+    "LiveRoom": {
+      "title": "LiveRoom",
+      "description": "Real-time synced training stage state shared between projector screen, trainer mobile remote, and trainee check-in view (no PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the trainer owning this room.",
+          "maxLength": 128
+        },
+        "roomCode": {
+          "type": "string",
+          "description": "6-character uppercase alphanumeric room code matching document ID.",
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]{4,12}$"
+        },
+        "sceneId": {
+          "type": "string",
+          "description": "Active ambient scene: break, lab, discussion, or warmup.",
+          "maxLength": 16
+        },
+        "title": {
+          "type": "string",
+          "description": "Stage phase headline displayed on screen.",
+          "maxLength": 36
+        },
+        "agenda": {
+          "type": "string",
+          "description": "Optional stage instructions or task bullet points.",
+          "maxLength": 200
+        },
+        "durationSec": {
+          "type": "number",
+          "description": "Total duration of the active countdown in seconds (60 to 10800)."
+        },
+        "remainingSecAtSync": {
+          "type": "number",
+          "description": "Remaining countdown seconds recorded at the time of last state sync (0 to 10800)."
+        },
+        "running": {
+          "type": "boolean",
+          "description": "Whether the countdown is actively ticking."
+        },
+        "intensity": {
+          "type": "number",
+          "description": "Ambient motion and audio intensity (0 to 100)."
+        },
+        "broadcastText": {
+          "type": "string",
+          "description": "Live trainer announcement pushed from mobile remote to big screen.",
+          "maxLength": 140
+        },
+        "broadcastSeq": {
+          "type": "number",
+          "description": "Monotonic counter incremented on each broadcast message."
+        },
+        "checkinEnabled": {
+          "type": "boolean",
+          "description": "Whether trainee progress check-in QR and submissions are open."
+        },
+        "activeTemplateId": {
+          "type": "string",
+          "description": "Optional ID of currently loaded course template.",
+          "maxLength": 128
+        },
+        "activeStepIndex": {
+          "type": "number",
+          "description": "Zero-based index of active step in loaded course template (-1 if none)."
+        },
+        "syncedAtMs": {
+          "type": "number",
+          "description": "Client wall-clock epoch milliseconds when remainingSecAtSync was captured."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "roomCode",
+        "sceneId",
+        "title",
+        "agenda",
+        "durationSec",
+        "remainingSecAtSync",
+        "running",
+        "intensity",
+        "broadcastText",
+        "broadcastSeq",
+        "checkinEnabled",
+        "activeTemplateId",
+        "activeStepIndex",
+        "syncedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CourseTemplate": {
+      "title": "CourseTemplate",
+      "description": "Trainer-owned reusable workshop schedule consisting of ordered stage segments.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the trainer.",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Course template name.",
+          "maxLength": 60
+        },
+        "steps": {
+          "type": "array",
+          "description": "Ordered list of 1 to 20 training segments.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sceneId": { "type": "string", "maxLength": 16 },
+              "title": { "type": "string", "maxLength": 36 },
+              "minutes": { "type": "number" },
+              "agenda": { "type": "string", "maxLength": 200 }
+            },
+            "required": ["sceneId", "title", "minutes", "agenda"]
+          }
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "name", "steps", "createdAt", "updatedAt"]
+    },
+    "RoomCheckin": {
+      "title": "RoomCheckin",
+      "description": "Per-trainee lab progress status (done or needs help) scoped to a single live room.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the trainee submitting the check-in.",
+          "maxLength": 128
+        },
+        "roomId": {
+          "type": "string",
+          "description": "Target LiveRoom document ID (roomCode).",
+          "maxLength": 12
+        },
+        "roomOwnerId": {
+          "type": "string",
+          "description": "Trainer UID owning the parent LiveRoom (verified against parent room).",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "description": "Check-in status: done or help.",
+          "maxLength": 12
+        },
+        "seatLabel": {
+          "type": "string",
+          "description": "Optional trainee seat or nickname.",
+          "maxLength": 32
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional short question or lab blocker note.",
+          "maxLength": 120
+        },
+        "resolved": {
+          "type": "boolean",
+          "description": "Whether the trainer marked a help request as resolved."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "roomId",
+        "roomOwnerId",
+        "status",
+        "seatLabel",
+        "note",
+        "resolved",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/liveRooms/{roomId}": {
+      "schema": "LiveRoom",
+      "description": "Real-time classroom stage rooms keyed by uppercase room code."
+    },
+    "/courseTemplates/{templateId}": {
+      "schema": "CourseTemplate",
+      "description": "Private per-trainer reusable multi-step course agenda templates."
+    },
+    "/roomCheckins/{checkinId}": {
+      "schema": "RoomCheckin",
+      "description": "Per-trainee lab progress check-ins keyed by {roomId}_{traineeUid}, readable only by the trainee and the room trainer."
+    }
+  }
+}
