@@ -1,0 +1,10 @@
+{
+  "name": "stage-viewport",
+  "version": "1.0.0",
+  "description": "Stage Viewport - Photorealistic architectural ambient countdown & clock backdrop for workshops and training rooms",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

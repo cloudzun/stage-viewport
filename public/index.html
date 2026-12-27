@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#090a0f" />
+    <title>Stage Viewport · 培训节奏幕布</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <canvas id="stageCanvas" aria-label="培训场景动态背景"></canvas>
+
+    <!-- Subtle top HUD pills (auto-hide on idle) -->
+    <header class="hud-top" aria-label="场景状态栏">
+      <div class="hud-pill status-pill">
+        <span id="statusDot" class="status-dot" aria-hidden="true"></span>
+        <span id="sceneBadgeText">课间休息 · 咖啡露台</span>
+      </div>
+
+      <div class="hud-top-right">
+        <div class="hud-pill clock-pill" aria-label="当前时间">
+          <span class="pill-label">当前时间</span>
+          <span id="topClockText" class="mono-num">--:--:--</span>
+        </div>
+        <div class="hud-pill hint-pill">
+          点击画面触发光影脉动 · Space 暂停 · F 全屏
+        </div>
+      </div>
+    </header>
+
+    <!-- Always-visible hero centerpiece (optimized for classroom projectors & screen share) -->
+    <main class="stage-center" aria-live="polite">
+      <div id="timepieceCard" class="timepiece-card">
+        <div class="phase-kicker">
+          <span id="phaseDot" class="phase-dot" aria-hidden="true"></span>
+          <span id="phaseLabel">课间休息</span>
+          <span class="phase-sep" aria-hidden="true">·</span>
+          <span id="phaseSubtitle">COFFEE BREAK</span>
+        </div>
+
+        <div id="countdownDisplay" class="countdown-display mono-num" title="点击暂停或继续 (Space)">
+          15:00
+        </div>
+
+        <div class="progress-rail" aria-hidden="true">
+          <div id="progressFill" class="progress-fill"></div>
+        </div>
+
+        <div class="telemetry-row">
+          <div class="telemetry-item">
+            <span class="telemetry-label">当前时刻</span>
+            <span id="liveClockDisplay" class="telemetry-val mono-num">--:--:--</span>
+          </div>
+          <span class="telemetry-divider" aria-hidden="true"></span>
+          <div class="telemetry-item">
+            <span id="resumeLabel" class="telemetry-label">预计恢复</span>
+            <span id="resumeClockDisplay" class="telemetry-val highlight mono-num">--:--</span>
+          </div>
+          <span class="telemetry-divider" aria-hidden="true"></span>
+          <div class="telemetry-item">
+            <span class="telemetry-label">当前状态</span>
+            <span id="timerStateDisplay" class="telemetry-val">进行中</span>
+          </div>
+        </div>
+
+        <div id="agendaBox" class="agenda-box">
+          <p id="agendaText" class="agenda-text">请稍作休息、补充咖啡，倒计时结束前回到座位准备下一环节</p>
+        </div>
+      </div>
+    </main>
+
+    <!-- Inline floating popover: Duration & Agenda Editor (auto-closes on Apply/Esc) -->
+    <section id="editorPopover" class="editor-popover hidden" aria-label="编辑倒计时与大屏公告">
+      <div class="popover-head">
+        <span class="popover-title">环节设置与大屏提示</span>
+        <button id="closeEditorBtn" type="button" class="mini-icon-btn" aria-label="关闭设置">✕</button>
+      </div>
+
+      <div class="popover-section">
+        <span class="popover-label">快速设定时长（分钟）</span>
+        <div class="preset-grid" id="durationPresets">
+          <button type="button" class="preset-chip" data-min="5">5m</button>
+          <button type="button" class="preset-chip" data-min="10">10m</button>
+          <button type="button" class="preset-chip" data-min="15">15m</button>
+          <button type="button" class="preset-chip" data-min="20">20m</button>
+          <button type="button" class="preset-chip" data-min="30">30m</button>
+          <button type="button" class="preset-chip" data-min="45">45m</button>
+          <button type="button" class="preset-chip" data-min="60">60m</button>
+        </div>
+      </div>
+
+      <form id="editorForm" class="editor-form">
+        <div class="editor-row">
+          <label class="field">
+            <span>自定义分钟</span>
+            <input id="customMinInput" type="number" min="1" max="180" step="1" value="15" />
+          </label>
+          <label class="field field-grow">
+            <span>环节标题</span>
+            <input id="customTitleInput" type="text" maxlength="24" placeholder="例如：实验一 · 服务部署" />
+          </label>
+        </div>
+
+        <label class="field">
+          <span>大屏提示 / 任务要点（留空则隐藏提示条）</span>
+          <textarea
+            id="customAgendaInput"
+            rows="2"
+            maxlength="160"
+            placeholder="例如：1. 完成环境初始化  2. 验证接口返回 200  3. 遇到问题请举手"
+          ></textarea>
+        </label>
+
+        <div class="editor-actions">
+          <button type="submit" class="apply-btn">应用并更新大屏</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Bottom floating frosted glass dock (Nebula Viewport style, auto-hides on idle) -->
+    <nav class="hud-dock" aria-label="讲师控制坞">
+      <div class="dock-group scene-group" role="tablist" aria-label="培训场景切换">
+        <button type="button" class="dock-btn scene-btn active" data-scene="break" role="tab" aria-selected="true" title="快捷键 1">
+          课间休息
+        </button>
+        <button type="button" class="dock-btn scene-btn" data-scene="lab" role="tab" aria-selected="false" title="快捷键 2">
+          动手实验
+        </button>
+        <button type="button" class="dock-btn scene-btn" data-scene="discussion" role="tab" aria-selected="false" title="快捷键 3">
+          小组讨论
+        </button>
+        <button type="button" class="dock-btn scene-btn" data-scene="warmup" role="tab" aria-selected="false" title="快捷键 4">
+          课前暖场
+        </button>
+      </div>
+
+      <span class="dock-divider" aria-hidden="true"></span>
+
+      <div class="dock-group timer-group">
+        <button id="togglePlayBtn" type="button" class="dock-btn accent-btn" title="暂停/继续 (Space)">
+          暂停
+        </button>
+        <button id="addOneBtn" type="button" class="dock-btn compact-btn" title="临时加 1 分钟 (+)">
+          +1m
+        </button>
+        <button id="addFiveBtn" type="button" class="dock-btn compact-btn" title="临时加 5 分钟 (])">
+          +5m
+        </button>
+        <button id="resetBtn" type="button" class="dock-btn compact-btn" title="重置当前环节 (R)">
+          重置
+        </button>
+      </div>
+
+      <span class="dock-divider" aria-hidden="true"></span>
+
+      <div class="slider-control" title="调节画面动态光影与环境音沉浸强度">
+        <div class="slider-meta">
+          <span>氛围光影</span>
+          <span id="intensityReadout" class="slider-value mono-num">标准 55%</span>
+        </div>
+        <input id="intensitySlider" type="range" min="0" max="100" value="55" aria-label="氛围光影强度" />
+      </div>
+
+      <span class="dock-divider" aria-hidden="true"></span>
+
+      <div class="dock-group utility-group">
+        <button id="audioBtn" type="button" class="dock-btn" title="开启或关闭环境音与结束提示音 (M)">
+          开启音效
+        </button>
+        <button id="editBtn" type="button" class="dock-btn" title="修改时长与大屏公告 (N)">
+          编辑
+        </button>
+        <button id="fullscreenBtn" type="button" class="dock-icon-btn" title="全屏投影模式 (F)" aria-label="切换全屏">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 3 21 3 21 9"></polyline>
+            <polyline points="9 21 3 21 3 15"></polyline>
+            <line x1="21" y1="3" x2="14" y2="10"></line>
+            <line x1="3" y1="21" x2="10" y2="14"></line>
+          </svg>
+        </button>
+      </div>
+    </nav>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
